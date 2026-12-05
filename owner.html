@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b2418">
+<title>لوحة المدير - كمونة</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:light;--ink:#2b2418;--gold:#b9810f;--sand:#f6e7bf;--paper:#fffdf7;--line:#e6dcc3;--ok:#2f7d4f;--bad:#b3402e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0}
+body{font:16px/1.5 system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--paper);color:var(--ink)}
+header{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--ink);color:#fff3cf}
+header img{width:40px;height:40px;border-radius:50%;background:#fff}
+header h1{font-size:18px;margin:0;flex:1}
+main{max-width:520px;margin:0 auto;padding:14px 16px 40px}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+input,select,button{font:inherit;color:var(--ink)}
+input,select{flex:1;min-height:48px;padding:8px 12px;border:2px solid var(--line);border-radius:12px;background:#fff;width:100%}
+.btn{min-height:48px;padding:8px 16px;border:0;border-radius:12px;background:var(--ink);color:#fff3cf;font-weight:700}
+label{display:block;font-weight:700;margin:12px 0 4px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.c{border:2px solid var(--line);border-radius:14px;padding:12px;background:#fff}
+.c small{display:block;opacity:.75}
+.c b{font-size:24px;display:block;margin-top:2px}
+.c.main{grid-column:1/-1;background:var(--ink);color:#fff3cf;border-color:var(--ink)}
+.c.main b{font-size:32px}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+.c.main .pos{color:#9be3b5}.c.main .neg{color:#ffb4a4}
+h2{font-size:17px;margin:22px 0 8px}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.row .t{font-weight:700}.row .n{font-variant-numeric:tabular-nums;font-weight:700}
+.row .s{grid-column:1/-1;font-size:14px;opacity:.75}
+.meter{grid-column:1/-1;height:8px;border-radius:4px;background:var(--sand);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--gold)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right}
+th{font-size:14px;opacity:.75}
+#st{opacity:.75;font-size:14px;margin:6px 0}
+[hidden]{display:none!important}
+.link{background:none;border:0;text-decoration:underline;opacity:.7;margin-top:24px;font-size:14px}
+</style>
+</head>
+<body>
+<header><img src="icon-192.png" alt=""><h1>لوحة المدير</h1></header>
+<main>
+<section id="setup" hidden>
+<p>إعداد أول مرة (للمدير فقط).</p>
+<label for="u">رابط الربط</label><input id="u" dir="ltr" inputmode="url" placeholder="https://script.google.com/.../exec">
+<label for="p">رمز المدير (OWNER_PIN)</label><input id="p" type="password" dir="ltr" autocomplete="off">
+<button class="btn" id="save" style="width:100%;margin-top:16px">حفظ وفتح اللوحة</button>
+</section>
+<section id="dash" hidden>
+<div class="bar"><input id="m" type="month"><button class="btn" id="re">تحديث</button></div>
+<div class="bar"><select id="b"><option value="">كل الفروع</option></select></div>
+<div id="st"></div>
+<div class="cards" id="cards"></div>
+<h2>مقارنة الفروع</h2><div id="brcmp"></div>
+<h2>حسب النوع</h2><div id="bytype"></div>
+<h2>حسب اليوم</h2><div style="overflow-x:auto"><table id="byday"></table></div>
+<h2>التفاصيل</h2>
+<select id="f"><option value="">كل الأنواع</option></select>
+<div id="list"></div>
+<button class="link" id="reset">تغيير الإعدادات</button>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const ST={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const DISC='لاغي / خصم';
+let cfg=ST.get('ocfg',null),rows=[],BRS=[];
+function show(){$('#setup').hidden=!!cfg;$('#dash').hidden=!cfg;if(cfg){if(!$('#m').value)$('#m').value=new Date().toISOString().slice(0,7);load()}}
+async function load(){
+  $('#st').textContent='جاري التحميل...';
+  try{
+    const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'list',pin:cfg.pin})});
+    const j=await r.json();
+    if(!j.ok){$('#st').textContent=j.err==='pin'?'رمز المدير غلط. غيّر الإعدادات.':'تعذر التحميل. تأكد من تحديث السكربت.';return}
+    rows=j.rows.map(a=>({date:a[1],group:a[2],type:a[3],amount:Number(a[4])||0,note:a[5],who:a[6],time:a[7],br:a[8]||'بدون فرع'}));BRS=j.branches||[];
+    $('#st').textContent='تم التحديث';draw();
+  }catch(e){$('#st').textContent='لا يوجد اتصال بالإنترنت'}
+}
+function draw(){
+  const m=$('#m').value,M=rows.filter(r=>r.date.startsWith(m));
+  const bs=BRS.slice();M.forEach(r=>{if(bs.indexOf(r.br)<0)bs.push(r.br)});
+  const bsel=$('#b'),bcur=bsel.value;
+  bsel.innerHTML='<option value="">كل الفروع</option>'+bs.map(x=>`<option${x===bcur?' selected':''}>${esc(x)}</option>`).join('');
+  const calc=A=>{const s=A.filter(r=>r.group==='مبيعات').reduce((a,r)=>a+r.amount,0),d=A.filter(r=>r.type===DISC).reduce((a,r)=>a+r.amount,0),e=A.filter(r=>r.group==='مصروفات'&&r.type!==DISC).reduce((a,r)=>a+r.amount,0);return{s,d,e,n:s-d-e}};
+  $('#brcmp').innerHTML=bs.map(x=>{const k=calc(M.filter(r=>r.br===x));return `<div class="row"><span class="t">${esc(x)}</span><span class="n ${k.n<0?'neg':'pos'}">${fmt(k.n)}</span><span class="s">مبيعات ${fmt(k.s)} · مصروفات ${fmt(k.e)} · لاغي ${fmt(k.d)}</span></div>`}).join('');
+  const L=M.filter(r=>!bsel.value||r.br===bsel.value);
+  const sum=f=>L.filter(f).reduce((a,r)=>a+r.amount,0);
+  const sales=sum(r=>r.group==='مبيعات'),disc=sum(r=>r.type===DISC),exp=sum(r=>r.group==='مصروفات'&&r.type!==DISC);
+  const net=sales-disc-exp;
+  $('#cards').innerHTML=
+    `<div class="c main"><small>صافي النتيجة</small><b class="${net<0?'neg':'pos'}">${fmt(net)}</b></div>`+
+    `<div class="c"><small>المبيعات</small><b>${fmt(sales)}</b></div>`+
+    `<div class="c"><small>المصروفات</small><b>${fmt(exp)}</b></div>`+
+    `<div class="c"><small>اللاغي والخصم</small><b>${fmt(disc)}</b></div>`+
+    `<div class="c"><small>عدد التسجيلات</small><b>${L.length}</b></div>`;
+  const T={};L.forEach(r=>{T[r.type]=(T[r.type]||0)+r.amount});
+  const te=Object.entries(T).sort((a,b)=>b[1]-a[1]),mx=te.length?te[0][1]:1;
+  $('#bytype').innerHTML=te.length?te.map(([t,v])=>`<div class="row"><span class="t">${esc(t)}</span><span class="n">${fmt(v)}</span><div class="meter"><i style="width:${Math.max(3,v/mx*100)}%"></i></div></div>`).join(''):'<p>لا توجد تسجيلات في هذا الشهر.</p>';
+  const D={};L.forEach(r=>{const d=D[r.date]=D[r.date]||{s:0,e:0};if(r.group==='مبيعات')d.s+=r.amount;else if(r.type!==DISC)d.e+=r.amount});
+  $('#byday').innerHTML='<tr><th>اليوم</th><th>مبيعات</th><th>مصروفات</th></tr>'+Object.keys(D).sort().reverse().map(k=>`<tr><td>${k.slice(8)}</td><td>${fmt(D[k].s)}</td><td>${fmt(D[k].e)}</td></tr>`).join('');
+  const f=$('#f'),cur=f.value;
+  f.innerHTML='<option value="">كل الأنواع</option>'+te.map(([t])=>`<option${t===cur?' selected':''}>${esc(t)}</option>`).join('');
+  const fl=L.filter(r=>!f.value||r.type===f.value).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)).slice(0,150);
+  $('#list').innerHTML=fl.map(r=>`<div class="row"><span class="t">${esc(r.type)}</span><span class="n">${fmt(r.amount)}</span><span class="s">${esc(r.br)} · ${r.date.slice(5)} ${esc(r.time)} · ${esc(r.who)}${r.note?' · '+esc(r.note):''}</span></div>`).join('');
+}
+$('#save').onclick=()=>{const url=$('#u').value.trim(),pin=$('#p').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)||!pin)return alert('اكتب الرابط والرمز صح');cfg={url,pin};ST.set('ocfg',cfg);show()};
+$('#re').onclick=load;$('#m').onchange=draw;$('#f').onchange=draw;$('#b').onchange=draw;
+$('#reset').onclick=()=>{cfg=null;ST.set('ocfg',null);show()};
+show();
+</script>
+</body>
+</html>
